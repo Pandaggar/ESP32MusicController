@@ -1,35 +1,38 @@
 #include <Arduino.h>
 #include <ezButton.h>
 #include <BleKeyboard.h>
-#include "driver/rtc_io.h"
 
 #define DEBOUNCETIME 50 //time in milliseconds for button debounce compensation
 
 //pinouts
-#define BUTTONPIN1 4
-#define BUTTONPIN2 7
-#define LEDPIN 8
-//rtc stuff
+#define BUTTONPIN1 32
+#define BUTTONPIN2 33
+#define BUTTONPIN3 27
+#define BUTTONPIN4 14
+#define LEDPIN 2
 
-#define BUTTON_PIN_BITMASK(GPIO) (1ULL << GPIO)  // 2 ^ GPIO_NUMBER in hex
-#define USE_EXT0_WAKEUP          1               // 1 = EXT0 wakeup, 0 = EXT1 wakeup
-#define WAKEUP_GPIO              GPIO_NUM_4     // Only RTC IO are allowed - ESP32 Pin example
-RTC_DATA_ATTR int bootCount = 0;
-
-
+#define KEY1 'd'
+#define KEY2 'f'
+#define KEY3 'j'
+#define KEY4 'k'
 
 
 //objects
 ezButton button1(BUTTONPIN1);
 ezButton button2(BUTTONPIN2);
-BleKeyboard bleKeyboard("ESP32 Media Remote");
+ezButton button3(BUTTONPIN3);
+ezButton button4(BUTTONPIN4);
+BleKeyboard bleKeyboard("ESP32 Rythm Controller1");
 
 // put function declarations here:
-void print_wakeup_reason();
 int myFunction(int, int);
 void status(int);
 
 //Variables
+bool button1Pressed;
+bool button2Pressed;
+bool button3Pressed;
+bool button4Pressed;
 double pressTime = 0.5;
 
 
@@ -47,17 +50,16 @@ double elapsed2 = 0;
 unsigned long prevTime3 = 0;
 unsigned long currentTime3 = 0;
 double elapsed3 = 0;
+bool timing3 = true;
 
 void setup() {
   //starting connection to serial monitor
   Serial.begin(9600);
-  //increment & print bootcount
-  bootCount = bootCount + 1;
-  Serial.println("Boot number: " + String(bootCount));
-  print_wakeup_reason();
   //initializing button pins as pullup inputs
   button1.setDebounceTime(DEBOUNCETIME);
   button2.setDebounceTime(DEBOUNCETIME);
+  button3.setDebounceTime(DEBOUNCETIME);
+  button4.setDebounceTime(DEBOUNCETIME);
   //blue Status LED
   pinMode(LEDPIN, OUTPUT);
   status(2);
@@ -66,68 +68,59 @@ void setup() {
 
 void loop() {
   if(bleKeyboard.isConnected()){
+    status(0);    
+
     button1.loop();
     button2.loop();
+    button3.loop();
+    button4.loop();
 
+    //Button -> Key1
     if(button1.isPressed()){
       Serial.println("B1 Pressed");
-      prevTime1 = millis();
+      bleKeyboard.press(KEY1);
     }
 
     if(button1.isReleased()){
       Serial.println("B1 Released");
-      currentTime1 = millis();
-      prevTime3 = millis();
-      elapsed1 = (currentTime1-prevTime1)/1000.0;
-      Serial.println(elapsed1);
+      bleKeyboard.release(KEY1);
     }
 
+    //Button -> Key2
     if(button2.isPressed()){
       Serial.println("B2 Pressed");
-      prevTime2 = millis();
+      bleKeyboard.press(KEY2);
     }
 
     if(button2.isReleased()){
       Serial.println("B2 Released");
-      currentTime2 = millis();
-      currentTime3 = millis();
-      elapsed2 = (currentTime2-prevTime2)/1000.0;
-      Serial.println(elapsed2);
+      bleKeyboard.release(KEY2);
     }
 
-    //key press logic
-    double 
-    elapsed3 = abs(static_cast<double>(currentTime3-prevTime3))/1000.0;
-    bool doublePress = (elapsed3>0 && elapsed3<=pressTime);
-    if(doublePress){
-      bleKeyboard.write(KEY_MEDIA_PLAY_PAUSE);
-      Serial.println("pause play");
-      prevTime3 = millis();
-      currentTime3 = millis();
-    }
-    
-    if(elapsed1 > 0 && elapsed1 <= pressTime && !doublePress){
-      bleKeyboard.write(KEY_MEDIA_VOLUME_DOWN);
-    }
-    else if(elapsed1 >= pressTime){
-      bleKeyboard.write(KEY_MEDIA_PREVIOUS_TRACK);
-    }
-    
-    if(elapsed2 > 0 && elapsed2 <= pressTime && !doublePress){
-      bleKeyboard.write(KEY_MEDIA_VOLUME_UP);  
-    }
-    else if(elapsed2 >= pressTime && elapsed2 <= 4){
-      bleKeyboard.write(KEY_MEDIA_NEXT_TRACK);
-    }else if(elapsed2 >= 4){
-      esp_deep_sleep_enable_gpio_wakeup(BUTTON_PIN_BITMASK(WAKEUP_GPIO), ESP_GPIO_WAKEUP_GPIO_LOW);
-      Serial.println("Going to sleep now...");
-      status(1);
-      Serial.flush();
-      esp_deep_sleep_start();
+    //Button -> Key3
+    if(button3.isPressed()){
+      Serial.println("B3 Pressed");
+      bleKeyboard.press(KEY3);
     }
 
-    elapsed1 = 0;
-    elapsed2 = 0;
+    if(button3.isReleased()){
+      Serial.println("B3 Released");
+      bleKeyboard.release(KEY3);
+    }
+
+    //Button -> Key4
+    if(button4.isPressed()){
+      Serial.println("B4 Pressed");
+      bleKeyboard.press(KEY4);
+    }
+
+    if(button4.isReleased()){
+      Serial.println("B4 Released");
+      bleKeyboard.release(KEY4);
+    }
+
+    
+
   }else{
     status(3);
   }
@@ -159,24 +152,17 @@ void status(int type){
     digitalWrite(LEDPIN, HIGH);  // LED OFF
     delay(200);
   }else if(type == 3){
-    digitalWrite(LEDPIN, LOW);  // LED ON
-    delay(2500);
-    digitalWrite(LEDPIN, HIGH);  // LED OFF
-    delay(2500);
-  }
-}
-
-void print_wakeup_reason() {
-  esp_sleep_wakeup_cause_t wakeup_reason;
-
-  wakeup_reason = esp_sleep_get_wakeup_cause();
-
-  switch (wakeup_reason) {
-    case ESP_SLEEP_WAKEUP_EXT0:     Serial.println("Wakeup caused by external signal using RTC_IO"); break;
-    case ESP_SLEEP_WAKEUP_EXT1:     Serial.println("Wakeup caused by external signal using RTC_CNTL"); break;
-    case ESP_SLEEP_WAKEUP_TIMER:    Serial.println("Wakeup caused by timer"); break;
-    case ESP_SLEEP_WAKEUP_TOUCHPAD: Serial.println("Wakeup caused by touchpad"); break;
-    case ESP_SLEEP_WAKEUP_ULP:      Serial.println("Wakeup caused by ULP program"); break;
-    default:                        Serial.printf("Wakeup was not caused by deep sleep: %d\n", wakeup_reason); break;
+    currentTime3 = millis()-prevTime3;
+    if(timing3){
+      prevTime3 = millis();
+      timing3 = false;
+      digitalWrite(LEDPIN, LOW);  // LED ON
+    }else if(currentTime3>= 2500 && currentTime3<=5000){
+      digitalWrite(LEDPIN, HIGH);  // LED OFF
+    }else{
+      timing3 = true;
+    }
+  }else{
+      digitalWrite(LEDPIN, LOW);  // LED OFF
   }
 }
